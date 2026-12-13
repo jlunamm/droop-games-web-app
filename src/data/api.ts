@@ -22,5 +22,15 @@ async function call<T>(conn: Connection, body: Record<string, unknown>): Promise
   return json;
 }
 
-export const pull = (conn: Connection) => call<PullResult>(conn, { action: 'pull' });
+export async function pull(conn: Connection): Promise<PullResult> {
+  const res = await call<PullResult & { app?: string }>(conn, { action: 'pull' });
+  // Never accept an answer without the three lists (e.g. the "Running" page that Google
+  // returns when a request arrives as a normal visit instead of a data request).
+  if (!Array.isArray(res.players) || !Array.isArray(res.games) || !Array.isArray(res.matches)) {
+    throw new Error(res.app
+      ? 'The sheet answered like a browser visit, without data. Try again in a moment; if it keeps happening, check the web app URL ends in /exec.'
+      : 'The sheet sent an incomplete answer. Your data on this phone was not changed.');
+  }
+  return res;
+}
 export const push = (conn: Connection, ops: Op[]) => call<{ applied: number }>(conn, { action: 'push', ops });

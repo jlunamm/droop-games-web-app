@@ -30,6 +30,15 @@ export function useStore(): State {
 export const getState = () => state;
 
 // ---------- helpers ----------
+/** Makes sure the dataset always has the three lists (repairs damaged local copies). */
+function clean(d: Partial<Dataset> | null | undefined): Dataset {
+  return {
+    players: Array.isArray(d?.players) ? d!.players : [],
+    games: Array.isArray(d?.games) ? d!.games : [],
+    matches: Array.isArray(d?.matches) ? d!.matches : []
+  };
+}
+const asList = (o: unknown): Op[] => (Array.isArray(o) ? o.filter((x) => x && typeof x === 'object' && 'kind' in x && 'row' in x) as Op[] : []);
 function rowId(op: Op): string { return op.kind === 'player' ? op.row.key : op.row.id; }
 
 function applyOp(data: Dataset, op: Op): Dataset {
@@ -53,7 +62,10 @@ export async function init() {
     const [conn, data, outbox, lastSync] = await Promise.all([
       getItem<Connection>('conn'), getItem<Dataset>('data'), getItem<Op[]>('outbox'), getItem<string>('lastSync')
     ]);
-    set({ ready: true, conn: conn ?? null, data: data ?? EMPTY, outbox: outbox ?? [], lastSync: lastSync ?? null });
+    const fixed = clean(data);
+    set({ ready: true, conn: conn ?? null, data: fixed, outbox: asList(outbox), lastSync: lastSync ?? null });
+    // A damaged local copy is repaired and refreshed from the sheet on the next sync.
+    if (data && (data.games !== fixed.games || data.matches !== fixed.matches || data.players !== fixed.players)) await setItem('data', fixed);
   } catch (e) {
     // e.g. private browsing or storage blocked: show the reason instead of a blank screen
     set({ ready: true, storageError: (e as Error)?.message || String(e) });
@@ -69,11 +81,17 @@ export async function init() {
 /** First-time setup: check the URL + secret against the sheet and download everything. */
 export async function connect(conn: Connection) {
   const res = await api.pull(conn);
-  const data: Dataset = { players: res.players, games: res.games, matches: res.matches };
+  const data: Dataset = clean(res);
   await setItem('conn', conn);
   await setItem('lastSync', res.serverTime);
   set({ conn, data, outbox: [], status: 'ok', lastSync: res.serverTime, error: null });
   await persist();
+}
+
+/** Deletes only the local copy of the data (keeps the connection and pending changes) and reloads. */
+export async function resetLocalData() {
+  await removeItem('data');
+  location.reload();
 }
 
 export async function disconnect() {
@@ -102,7 +120,7 @@ export function sync(): Promise<void> {
       const res = await api.pull(conn);
       // Changes made while we were syncing stay in the outbox and on top of the fresh data.
       const pending = state.outbox.filter((o) => !sending.includes(o));
-      let data: Dataset = { players: res.players, games: res.games, matches: res.matches };
+      let data: Dataset = clean(res);
       for (const op of pending) data = applyOp(data, op);
       set({ data, outbox: pending, status: 'ok', lastSync: res.serverTime, error: null });
       await persist();

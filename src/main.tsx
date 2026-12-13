@@ -7,8 +7,9 @@ import '@fontsource/inter/700.css';
 import '@fontsource/space-grotesk/700.css';
 import './styles.css';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
 import { init } from './data/store';
 
 registerSW({ immediate: true }); // offline cache + automatic updates
 init();
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>);
