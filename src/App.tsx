@@ -46,7 +46,7 @@ export default function App() {
   }, [setUI]);
   const go = useCallback((screen: Screen) => {
     setUI({ screen, toast: null });
-    document.querySelector('.content')?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
   }, [setUI]);
 
   const ctx: Ctx = useMemo(() => {
@@ -115,7 +115,7 @@ export default function App() {
           )}
         </header>
 
-        <main className="content hide-scroll">
+        <main className="content">
           {s === 'home' && <Scoreboard />}
           {s === 'season' && <Season />}
           {s === 'games' && <Games />}
