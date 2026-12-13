@@ -63,7 +63,15 @@ export default function App() {
   // Show sync errors once, without blocking the app.
   useEffect(() => { if (store.status === 'error' && store.error) toast({ text: 'Sync failed: ' + store.error, error: true }); }, [store.status, store.error, toast]);
 
-  if (!store.ready) return null;
+  if (!store.ready) return <div className="setup" style={{ justifyContent: 'center', alignItems: 'center' }}><span className="brand">DROOPGAMES</span><span className="small">Loading…</span></div>;
+  if (store.storageError) return (
+    <div className="setup">
+      <span className="brand">DROOPGAMES</span>
+      <h1 className="title">Storage not available</h1>
+      <p style={{ color: 'var(--text-2)', lineHeight: 1.5, margin: 0 }}>This browser is not letting the app save data on the phone. Open Droopgames from its home-screen icon (not a private Safari tab) and try again.</p>
+      <div className="error-box">{store.storageError}</div>
+    </div>
+  );
   if (!store.conn) return <Setup />;
 
   const s = ui.screen;

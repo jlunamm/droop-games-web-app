@@ -13,6 +13,7 @@ export interface State {
   status: SyncStatus;
   lastSync: string | null;
   error: string | null;
+  storageError?: string;
 }
 
 const EMPTY: Dataset = { players: [], games: [], matches: [] };
@@ -48,12 +49,18 @@ async function persist() {
 
 // ---------- public actions ----------
 export async function init() {
-  const [conn, data, outbox, lastSync] = await Promise.all([
-    getItem<Connection>('conn'), getItem<Dataset>('data'), getItem<Op[]>('outbox'), getItem<string>('lastSync')
-  ]);
-  set({ ready: true, conn: conn ?? null, data: data ?? EMPTY, outbox: outbox ?? [], lastSync: lastSync ?? null });
+  try {
+    const [conn, data, outbox, lastSync] = await Promise.all([
+      getItem<Connection>('conn'), getItem<Dataset>('data'), getItem<Op[]>('outbox'), getItem<string>('lastSync')
+    ]);
+    set({ ready: true, conn: conn ?? null, data: data ?? EMPTY, outbox: outbox ?? [], lastSync: lastSync ?? null });
+  } catch (e) {
+    // e.g. private browsing or storage blocked: show the reason instead of a blank screen
+    set({ ready: true, storageError: (e as Error)?.message || String(e) });
+    return;
+  }
   requestPersistence();
-  if (conn) sync();
+  if (state.conn) sync();
   window.addEventListener('online', () => sync());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
   setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60_000);

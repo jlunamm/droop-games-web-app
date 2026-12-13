@@ -13,6 +13,24 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // If the app cannot start, show why instead of a blank screen.
+      (function () {
+        function show(msg) {
+          var r = document.getElementById('root');
+          if (!r || r.childElementCount) return;
+          r.innerHTML = '<div style="font-family:-apple-system,sans-serif;color:#E8EAF0;background:#0E1014;min-height:100vh;padding:48px 20px;box-sizing:border-box">' +
+            '<div style="font-size:11px;letter-spacing:.14em;color:#9AA0AE;font-weight:600">DROOPGAMES</div>' +
+            '<h1 style="font-size:26px;margin:8px 0 12px">The app could not start</h1>' +
+            '<p style="color:#C9CDD6;line-height:1.5">Please send this information to whoever maintains the app:</p>' +
+            '<pre style="white-space:pre-wrap;background:#171A21;border-radius:12px;padding:12px;font-size:12px;color:#FFC2C2"></pre></div>';
+          r.querySelector('pre').textContent = msg + '\n\n' + navigator.userAgent;
+        }
+        window.addEventListener('error', function (e) { show('Error: ' + (e.message || e.error || 'unknown') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '')); });
+        window.addEventListener('unhandledrejection', function (e) { show('Error: ' + ((e.reason && e.reason.message) || e.reason)); });
+        setTimeout(function () { show('Timeout: nothing was displayed after 10 seconds.'); }, 10000);
+      })();
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import { newId } from '../lib/id';
 import { useState } from 'react';
 import { useApp, SCREEN_LABEL } from '../AppContext';
 import { RULES, shortName, winnerFromPoints } from '../lib/rules';
@@ -25,7 +26,7 @@ export default function GameForm() {
   const save = () => {
     if (!valid) return;
     const now = nowIso();
-    const id = edit ? orig!.id : crypto.randomUUID();
+    const id = edit ? orig!.id : newId();
     saveGame({ id, name, rule: f.rule as Rule, rulesUrl: url.trim(), notes: orig?.notes ?? '', createdAt: orig?.createdAt ?? now, updatedAt: now, deleted: false });
     if (ruleChanged) {
       const me = getState().conn?.device ?? 'A';

@@ -1,3 +1,4 @@
+import { newId } from '../lib/id';
 import { useApp, SCREEN_LABEL, type MatchFormState } from '../AppContext';
 import { RULES, shortName, winnerFromPoints } from '../lib/rules';
 import { addDays, fmt, nowIso, todayKey } from '../lib/dates';
@@ -26,7 +27,7 @@ export default function MatchForm() {
     const prev = f.editId ? data.matches.find((m) => m.id === f.editId) : undefined;
     const now = nowIso();
     saveMatch({
-      id: f.editId ?? crypto.randomUUID(), date: f.date, gameId: game.id,
+      id: f.editId ?? newId(), date: f.date, gameId: game.id,
       scoreA: withPts ? f.a : null, scoreB: withPts ? f.b : null, winner: winner as Winner,
       notes: prev?.notes ?? '', createdAt: prev?.createdAt ?? now, updatedAt: now,
       updatedBy: getState().conn?.device ?? 'A', deleted: false

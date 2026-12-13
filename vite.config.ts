@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-import pkg from './package.json';
+import pkg from './package.json' with { type: 'json' };
 
 // "npm run dev:mock" starts Vite in mode "mock": the app then uses a fake backend with sample data.
 export default defineConfig(({ mode }) => ({
@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => ({
     __APP_VERSION__: JSON.stringify(pkg.version),
     'import.meta.env.VITE_MOCK': JSON.stringify(mode === 'mock' ? '1' : '')
   },
+  // Older iPhones: generate code that Safari 14+ (iOS 14+) understands.
+  build: { target: ['es2020', 'safari14'] },
   plugins: [
     react(),
     VitePWA({
