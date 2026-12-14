@@ -1,44 +1,68 @@
+import { useState } from 'react';
 import { newId } from '../lib/id';
 import { useApp, SCREEN_LABEL, type MatchFormState } from '../AppContext';
 import { RULES, shortName, winnerFromPoints } from '../lib/rules';
-import { addDays, fmt, nowIso, todayKey } from '../lib/dates';
+import { WD, addDays, fmt, nowIso, todayKey, weekday } from '../lib/dates';
 import { textOn } from '../lib/palette';
+import { allMatches } from '../lib/stats';
 import { saveMatch, getState } from '../data/store';
 import { Back } from '../components/Bits';
+import DatePicker from '../components/DatePicker';
 import type { Winner } from '../types';
 
 export default function MatchForm() {
   const { ui, setUI, go, toast, games, gameById, P, data } = useApp();
+  // picker: null = closed, -1 = add a day, n = change day n
+  const [picker, setPicker] = useState<number | null>(null);
   const f = ui.matchForm;
   if (!f) return null;
   const set = (patch: Partial<MatchFormState>) => setUI({ matchForm: { ...f, ...patch } });
   const game = gameById(f.gameId);
   const rule = game?.rule ?? 'win';
   const withPts = rule !== 'win' && f.withPts;
-  const winner: Winner | '' = withPts ? winnerFromPoints(rule, f.a, f.b) : f.winner;
-  const valid = !!game && (withPts ? winner !== 'TIE' : !!winner);
+  const computed: Winner | '' = withPts ? winnerFromPoints(rule, f.a, f.b) : f.winner;
+  const valid = !!game && f.days.length > 0 && (f.ongoing || (withPts ? computed !== 'TIE' : !!computed));
   const today = todayKey();
   const back = () => go(f.back);
-  const hint = !valid ? (withPts ? "It's a tie: adjust the points" : 'Tap who won')
-    : P[winner as 'A' | 'B'].name + ' wins' + (withPts ? (rule === 'min' ? ' (lowest score)' : ' (highest score)') : '');
+  const hint = f.ongoing
+    ? 'Saved as in progress: it will not count in the statistics until you mark it finished.'
+    : !valid ? (withPts ? "It's a tie: adjust the points" : 'Tap who won')
+    : P[computed as 'A' | 'B'].name + ' wins' + (withPts ? (rule === 'min' ? ' (lowest score)' : ' (highest score)') : '');
+
+  const days = [...f.days].sort();
+  const played = new Set<string>();
+  allMatches(data, 'ALL').forEach((m) => (m.days ?? [m.date]).forEach((d) => played.add(d)));
+  const label = (k: string) => (k === today ? 'Today · ' : k === addDays(today, -1) ? 'Yesterday · ' : WD[weekday(k)] + ' ') + fmt(k);
+
+  const pick = (k: string) => {
+    let next = [...days];
+    if (picker === -1) { if (!next.includes(k)) next.push(k); }
+    else if (picker !== null) { next[picker] = k; }
+    next = [...new Set(next)].sort();
+    set({ days: next });
+    setPicker(null);
+  };
 
   const save = () => {
     if (!valid || !game) return;
     const prev = f.editId ? data.matches.find((m) => m.id === f.editId) : undefined;
     const now = nowIso();
+    // in progress: keep who is ahead (if any) so it can be shown; finished: the real winner
+    const winner: Winner = f.ongoing ? (computed === 'TIE' ? '' : computed) : (computed as Winner);
     saveMatch({
-      id: f.editId ?? newId(), date: f.date, gameId: game.id,
-      scoreA: withPts ? f.a : null, scoreB: withPts ? f.b : null, winner: winner as Winner,
+      id: f.editId ?? newId(), date: days[days.length - 1], days, status: f.ongoing ? 'ongoing' : 'done', gameId: game.id,
+      scoreA: withPts ? f.a : null, scoreB: withPts ? f.b : null, winner,
       notes: prev?.notes ?? '', createdAt: prev?.createdAt ?? now, updatedAt: now,
       updatedBy: getState().conn?.device ?? 'A', deleted: false
     });
     setUI({ screen: f.editId ? f.back : 'home', matchForm: null, filter: f.editId ? ui.filter : 'ALL' });
-    toast({ text: (f.editId ? 'Match updated · ' : 'Match saved · ') + shortName(game.name) });
+    const what = f.ongoing ? 'Match in progress saved · ' : f.editId ? 'Match updated · ' : 'Match saved · ';
+    toast({ text: what + shortName(game.name) });
   };
 
   const winBtn = (k: 'A' | 'B') => {
     const on = f.winner === k, c = P[k].color;
-    return <button onClick={() => set({ winner: k })} style={{ height: 96, borderRadius: 20, border: `2px solid ${c}`, background: on ? c : 'var(--surface)', color: on ? textOn(c) : c, fontSize: 16, fontWeight: 700 }}>{P[k].name} wins</button>;
+    return <button onClick={() => set({ winner: on && f.ongoing ? '' : k })} style={{ height: 96, borderRadius: 20, border: `2px solid ${c}`, background: on ? c : 'var(--surface)', color: on ? textOn(c) : c, fontSize: 16, fontWeight: 700 }}>{P[k].name} {f.ongoing ? 'leads' : 'wins'}</button>;
   };
   const counter = (k: 'A' | 'B') => {
     const v = k === 'A' ? f.a : f.b;
@@ -74,25 +98,49 @@ export default function MatchForm() {
         {game && <span className="small">{RULES[rule].label}</span>}
       </div>
 
-      <div className="card" style={{ padding: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 18 }}>
-        <button className="step" aria-label="Previous day" onClick={() => set({ date: addDays(f.date, -1) })}>‹</button>
-        <span style={{ fontSize: 15, fontWeight: 600 }}>{f.date === today ? 'Today · ' : f.date === addDays(today, -1) ? 'Yesterday · ' : ''}{fmt(f.date)}</span>
-        <button className="step" aria-label="Next day" style={{ color: f.date < today ? 'var(--text)' : '#4A505E' }} onClick={() => f.date < today && set({ date: addDays(f.date, 1) })}>›</button>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <span className="label">Status</span>
+        <div className="seg">
+          <button className={!f.ongoing ? 'on' : ''} onClick={() => set({ ongoing: false })}>Finished</button>
+          <button className={f.ongoing ? 'on' : ''} onClick={() => set({ ongoing: true })}>In progress</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <span className="label">{days.length > 1 ? `Played on ${days.length} days` : 'Played on'}</span>
+        <div className="days-row">
+          {days.map((k, i) => (
+            <span key={k} className="day-chip">
+              <button onClick={() => setPicker(i)} aria-label={'Change ' + fmt(k)}>{label(k)}</button>
+              {days.length > 1 && <button aria-label={'Remove ' + fmt(k)} onClick={() => set({ days: days.filter((d) => d !== k) })}>×</button>}
+            </span>
+          ))}
+          <span className="day-chip" style={{ border: '1.5px dashed #3A3F4C', background: 'transparent' }}>
+            <button onClick={() => setPicker(-1)}>+ Add day</button>
+          </span>
+        </div>
+        {days.length === 1 && <span className="small">Tap the date to change it. Long matches can have several days.</span>}
       </div>
 
       {rule !== 'win' && (
         <button className="card" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderRadius: 18, fontSize: 14, fontWeight: 600 }} onClick={() => set({ withPts: !f.withPts })}>
-          <span>Record points</span>
+          <span>{f.ongoing ? 'Record points so far' : 'Record points'}</span>
           <span className="switch" style={{ background: f.withPts ? 'var(--ok)' : '#343947', justifyContent: f.withPts ? 'flex-end' : 'flex-start' }}><span /></span>
         </button>
       )}
 
+      {f.ongoing && !withPts && <span className="label">Who is ahead? (optional)</span>}
       {withPts ? <div className="grid2" style={{ gap: 10 }}>{counter('A')}{counter('B')}</div>
         : <div className="grid2" style={{ gap: 10 }}>{winBtn('A')}{winBtn('B')}</div>}
 
       <span className="small center" style={{ fontSize: 13 }}>{hint}</span>
-      <button className="btn btn-primary" disabled={!valid} onClick={save}>{f.editId ? 'Save changes' : 'Save match'}</button>
+      <button className="btn btn-primary" disabled={!valid} onClick={save}>{f.ongoing ? 'Save as in progress' : f.editId ? 'Save changes' : 'Save match'}</button>
       <button className="btn btn-outline" onClick={back}>{f.editId ? 'Discard changes' : 'Cancel'}</button>
+
+      {picker !== null && (
+        <DatePicker title={picker === -1 ? 'Add a day' : 'Choose the day'} value={picker === -1 ? today : days[picker]}
+          selected={days} marked={played} onPick={pick} onClose={() => setPicker(null)} />
+      )}
     </>
   );
 }

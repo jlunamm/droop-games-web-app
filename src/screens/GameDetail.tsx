@@ -1,8 +1,8 @@
 import { useApp } from '../AppContext';
-import { activeMatches, pointsSummary, wins } from '../lib/stats';
+import { activeMatches, allMatches, pointsSummary, wins } from '../lib/stats';
+import { resultBadge } from '../lib/display';
 import { RULES } from '../lib/rules';
 import { fmt } from '../lib/dates';
-import { textOn } from '../lib/palette';
 import { Back, Badge, DuelBar } from '../components/Bits';
 import { openNewMatch } from '../App';
 
@@ -25,7 +25,7 @@ export default function GameDetail() {
         </div>
         <div className="grid3">
           <Stat label="Matches" value={String(ms.length)} />
-          <Stat label="First played" value={ms.length ? fmt(ms[0].date) : '–'} />
+          <Stat label="First played" value={ms.length ? fmt(ms.map((x) => x.days?.[0] ?? x.date).sort()[0]) : '–'} />
           <Stat label="Last played" value={ms.length ? fmt(ms[ms.length - 1].date) : '–'} />
         </div>
         <DuelBar big pct={w.pctA} a={w.a} b={w.b} ca={P.A.color} cb={P.B.color} height={14} />
@@ -43,13 +43,13 @@ export default function GameDetail() {
 
       <div className="card" style={{ padding: '14px 18px', gap: 0 }}>
         <span className="h" style={{ padding: '6px 0 8px' }}>History</span>
-        {[...ms].reverse().slice(0, 15).map((m) => {
-          const c = m.winner === 'TIE' ? '#9AA0AE' : P[m.winner].color;
+        {[...allMatches(data, g.id)].reverse().slice(0, 15).map((m) => {
+          const r = resultBadge(m, P);
           return (
             <div key={m.id} className="list-row">
               <span className="small" style={{ width: 92, fontSize: 14 }}>{fmt(m.date)}</span>
               <span style={{ flex: 1, color: 'var(--text-2)' }}>{m.scoreA !== null ? `${m.scoreA} – ${m.scoreB}` : 'no points'}</span>
-              <Badge bg={c} fg={textOn(c)}>{m.winner === 'TIE' ? 'Tie' : P[m.winner].name}</Badge>
+              <Badge bg={r.bg} fg={r.fg}>{r.text}</Badge>
             </div>
           );
         })}

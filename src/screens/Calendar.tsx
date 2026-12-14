@@ -1,22 +1,27 @@
 import { useApp } from '../AppContext';
-import { activeMatches, byDay, perWeekday, wins } from '../lib/stats';
+import { activeMatches, allMatches, byDay, perWeekday, wins } from '../lib/stats';
+import { resultBadge } from '../lib/display';
 import { MONTHS_L, WD, WDL, daysInMonth, fmt, toKey, todayKey, weekday } from '../lib/dates';
 import { textOn } from '../lib/palette';
 import type { Match } from '../types';
 import { Icon } from '../components/Icons';
 import { Back, Badge, DuelBar } from '../components/Bits';
 
+const PLAYED = '#5A6070';
+
 export default function Calendar() {
   const { data, P, ui, setUI, gameName } = useApp();
   const ms = activeMatches(data, ui.filter);
-  const days = byDay(ms);
+  const days = byDay(allMatches(data, ui.filter)); // every day played, including multi-day and in-progress matches
   const { y, m, view, day } = ui.cal;
   const today = todayKey();
   const setCal = (patch: Partial<typeof ui.cal>) => setUI({ cal: { ...ui.cal, ...patch } });
 
-  const color = (list: Match[] | undefined): string | null => {
+  const color = (list: Match[] | undefined, day: string): string | null => {
     if (!list?.length) return null;
-    const w = wins(list);
+    const ended = list.filter((x) => x.status !== 'ongoing' && x.date === day);
+    if (!ended.length) return PLAYED; // played that day, but the result came another day (or not yet)
+    const w = wins(ended);
     return w.a > w.b ? P.A.color : w.b > w.a ? P.B.color : `linear-gradient(135deg, ${P.A.color} 50%, ${P.B.color} 50%)`;
   };
   const lastDayIn = (yy: number, mm: number) => {
@@ -39,6 +44,7 @@ export default function Calendar() {
       <span><i className="sw" style={{ background: P.A.color }} />{P.A.name} won more</span>
       <span><i className="sw" style={{ background: P.B.color }} />{P.B.name} won more</span>
       <span><i className="sw" style={{ background: `linear-gradient(135deg, ${P.A.color} 50%, ${P.B.color} 50%)` }} />Tie</span>
+      <span><i className="sw" style={{ background: PLAYED }} />Played, result on another day</span>
     </div>
   );
 
@@ -59,7 +65,7 @@ export default function Calendar() {
               let count = 0;
               for (let d = 1; d <= daysInMonth(y, mo); d++) {
                 const k = toKey(new Date(y, mo, d));
-                const c = color(days.get(k));
+                const c = color(days.get(k), k);
                 count += days.get(k)?.length ?? 0;
                 cells.push(k > today ? 'transparent' : c ?? '#2A2F3A');
               }
@@ -84,7 +90,7 @@ export default function Calendar() {
         const canNext = y * 12 + m < thisYear * 12 + (+today.slice(5, 7) - 1);
         const move = (delta: number) => { const t = new Date(y, m + delta, 1); setCal({ y: t.getFullYear(), m: t.getMonth(), day: lastDayIn(t.getFullYear(), t.getMonth()) }); };
         const sel = days.get(day);
-        const selW = sel ? wins(sel) : null;
+        const selW = sel ? wins(sel.filter((x) => x.status !== 'ongoing' && x.date === day)) : null;
         let monthN = 0, monthD = 0;
         const cells = [];
         for (let i = 0; i < weekday(first); i++) cells.push(<span key={'b' + i} />);
@@ -92,7 +98,7 @@ export default function Calendar() {
           const k = toKey(new Date(y, m, d));
           const list = days.get(k);
           if (list) { monthN += list.length; monthD++; }
-          const c = color(list);
+          const c = color(list, k);
           cells.push(
             <button key={k} className="cell" onClick={() => setCal({ day: k })}
               style={{ background: k > today ? 'transparent' : c ?? 'var(--surface-2)', color: c ? (c.startsWith('#') ? textOn(c) : '#0E1014') : k > today ? '#4A505E' : 'var(--text-2)', borderColor: day === k ? 'var(--text)' : 'transparent' }}>
@@ -123,12 +129,13 @@ export default function Calendar() {
                   <span className="small">{P.A.name} {selW.a} – {selW.b} {P.B.name}</span>
                 </div>
                 {sel.map((x) => {
-                  const c = x.winner === 'TIE' ? '#9AA0AE' : P[x.winner].color;
+                  const r = resultBadge(x, P);
+                  const note = x.date !== day && x.status !== 'ongoing' ? `continued · ended ${fmt(x.date).slice(0, 5)}` : '';
                   return (
                     <div key={x.id} className="list-row">
                       <span style={{ flex: 1 }}>{gameName(x.gameId, true)}</span>
-                      <span className="small" style={{ marginRight: 10, fontSize: 14 }}>{x.scoreA !== null ? `${x.scoreA} – ${x.scoreB}` : ''}</span>
-                      <Badge bg={c} fg={textOn(c)}>{x.winner === 'TIE' ? 'Tie' : P[x.winner].name}</Badge>
+                      <span className="small" style={{ marginRight: 10, fontSize: note ? 12 : 14 }}>{note || (x.scoreA !== null ? `${x.scoreA} – ${x.scoreB}` : '')}</span>
+                      <Badge bg={r.bg} fg={r.fg}>{r.text}</Badge>
                     </div>
                   );
                 })}

@@ -37,7 +37,7 @@ function seed(): Dataset {
   const matches: Match[] = ROWS.map(([id, date, a, b, g, pts]) => {
     const rule = GAMES.find((x) => x[0] === g)![2];
     return { id: 'm-' + id, date, gameId: 'g-' + g, scoreA: pts ? a : null, scoreB: pts ? b : null,
-      winner: pts ? winnerFromPoints(rule, a, b) : a > b ? 'A' : 'B', notes: '', createdAt: T, updatedAt: T, updatedBy: 'A', deleted: false };
+      winner: pts ? winnerFromPoints(rule, a, b) : a > b ? 'A' : 'B', status: 'done', days: [date], notes: '', createdAt: T, updatedAt: T, updatedBy: 'A', deleted: false };
   });
   return { players, games, matches };
 }

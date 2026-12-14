@@ -4,7 +4,7 @@ import type { Dataset, Game, Player, PlayerKey, Rule } from './types';
 export type Screen = 'home' | 'season' | 'games' | 'game' | 'cal' | 'history' | 'match' | 'gameForm' | 'settings';
 
 export interface MatchFormState {
-  gameId: string; date: string; withPts: boolean; winner: PlayerKey | '';
+  gameId: string; days: string[]; ongoing: boolean; withPts: boolean; winner: PlayerKey | '';
   a: number; b: number; editId?: string; back: Screen;
 }
 export interface GameFormState { mode: 'new' | 'edit'; id?: string; name: string; rule: Rule | ''; back: Screen }

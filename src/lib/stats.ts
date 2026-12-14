@@ -2,11 +2,20 @@
 import type { Dataset, Game, Match, Player, PlayerKey } from '../types';
 import { weekday } from './dates';
 
-export function activeMatches(data: Dataset, gameFilter: string): Match[] {
+/** All non-deleted matches, including the ones still in progress (history, calendar). */
+export function allMatches(data: Dataset, gameFilter: string): Match[] {
   return data.matches
     .filter((m) => !m.deleted && (gameFilter === 'ALL' || m.gameId === gameFilter))
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
 }
+/** Finished matches only: these are the ones that count in the statistics. */
+export function activeMatches(data: Dataset, gameFilter: string): Match[] {
+  return allMatches(data, gameFilter).filter((m) => m.status !== 'ongoing');
+}
+export function ongoingMatches(data: Dataset, gameFilter: string): Match[] {
+  return allMatches(data, gameFilter).filter((m) => m.status === 'ongoing');
+}
+const daysOf = (m: Match) => (m.days && m.days.length ? m.days : [m.date]);
 
 export function activeGames(data: Dataset): Game[] {
   return data.games.filter((g) => !g.deleted);
@@ -29,7 +38,7 @@ export function streaks(ms: Match[]) {
   let current: { who: PlayerKey | null; n: number } = { who: null, n: 0 };
   for (let i = ms.length - 1; i >= 0; i--) {
     const w = ms[i].winner;
-    if (w === 'TIE') break;
+    if (w !== 'A' && w !== 'B') break;
     if (!current.who) current = { who: w, n: 1 };
     else if (w === current.who) current.n++;
     else break;
@@ -38,14 +47,14 @@ export function streaks(ms: Match[]) {
   let run = 0, prev = '';
   for (const m of ms) {
     run = m.winner === prev ? run + 1 : 1; prev = m.winner;
-    if (m.winner !== 'TIE' && run > best[m.winner]) best[m.winner] = run;
+    if ((m.winner === 'A' || m.winner === 'B') && run > best[m.winner]) best[m.winner] = run;
   }
   return { current, best };
 }
 
 export function byDay(ms: Match[]): Map<string, Match[]> {
   const map = new Map<string, Match[]>();
-  for (const m of ms) { const l = map.get(m.date) ?? []; l.push(m); map.set(m.date, l); }
+  for (const m of ms) for (const d of daysOf(m)) { const l = map.get(d) ?? []; l.push(m); map.set(d, l); }
   return map;
 }
 
@@ -91,7 +100,7 @@ export function perMonth(ms: Match[], year: number) {
 
 export function perWeekday(ms: Match[]) {
   const c = [0, 0, 0, 0, 0, 0, 0];
-  ms.forEach((m) => c[weekday(m.date)]++);
+  ms.forEach((m) => daysOf(m).forEach((d) => c[weekday(d)]++));
   return c;
 }
 

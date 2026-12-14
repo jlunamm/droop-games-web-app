@@ -11,8 +11,9 @@
 const SECRET = 'CHANGE-ME-to-a-long-random-phrase';
 
 const SHEETS = {
-  matches: { name: 'Matches', cols: ['id', 'date', 'game_id', 'game', 'score_p1', 'score_p2', 'winner', 'notes', 'created_at', 'updated_at', 'updated_by', 'deleted'],
-    text: ['id', 'game_id', 'winner', 'created_at', 'updated_at', 'updated_by'] },
+  // status: done | ongoing · days: every day played, comma separated (yyyy-mm-dd). Added in v1.1 at the end, so older sheets keep working.
+  matches: { name: 'Matches', cols: ['id', 'date', 'game_id', 'game', 'score_p1', 'score_p2', 'winner', 'notes', 'created_at', 'updated_at', 'updated_by', 'deleted', 'status', 'days'],
+    text: ['id', 'game_id', 'winner', 'created_at', 'updated_at', 'updated_by', 'status', 'days'] },
   games: { name: 'Games', cols: ['id', 'name', 'rule', 'rules_url', 'notes', 'created_at', 'updated_at', 'deleted'],
     text: ['id', 'rule', 'created_at', 'updated_at'] },
   players: { name: 'Players', cols: ['key', 'name', 'color', 'updated_at'], text: ['key', 'color', 'updated_at'] }
@@ -33,6 +34,7 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (SECRET.indexOf('CHANGE-ME') === 0) return json_({ ok: false, error: 'Set a SECRET in Code.gs and deploy a new version.' });
     if (body.token !== SECRET) return json_({ ok: false, error: 'Wrong secret key.' });
+    ensureHeaders_(); // adds new columns to older sheets automatically
     if (body.action === 'pull') return json_(Object.assign({ ok: true }, readAll_()));
     if (body.action === 'push') {
       const lock = LockService.getScriptLock();
@@ -62,8 +64,11 @@ function readAll_() {
       createdAt: iso_(r.created_at), updatedAt: iso_(r.updated_at), deleted: bool_(r.deleted) };
   });
   const matches = readTable_(SHEETS.matches).map(function (r) {
-    return { id: String(r.id), date: dateKey_(r.date, tz), gameId: String(r.game_id),
-      scoreA: num_(r.score_p1), scoreB: num_(r.score_p2), winner: String(r.winner || 'TIE'), notes: String(r.notes || ''),
+    const date = dateKey_(r.date, tz);
+    const days = String(r.days || '').split(',').map(function (d) { return d.trim(); }).filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); });
+    const status = String(r.status) === 'ongoing' ? 'ongoing' : 'done';
+    return { id: String(r.id), date: date, gameId: String(r.game_id), status: status, days: days.length ? days : [date],
+      scoreA: num_(r.score_p1), scoreB: num_(r.score_p2), winner: String(r.winner || (status === 'ongoing' ? '' : 'TIE')), notes: String(r.notes || ''),
       createdAt: iso_(r.created_at), updatedAt: iso_(r.updated_at), updatedBy: String(r.updated_by || ''), deleted: bool_(r.deleted) };
   });
   return { players: players, games: games, matches: matches, serverTime: new Date().toISOString() };
@@ -100,8 +105,9 @@ function applyOps_(ops) {
 
 function toRow_(kind, o, gameNames) {
   if (kind === 'match') {
+    const days = (o.days && o.days.length ? o.days : [o.date]).join(',');
     return [o.id, keyToDate_(o.date), o.gameId, gameNames[o.gameId] || '', o.scoreA === null ? '' : o.scoreA, o.scoreB === null ? '' : o.scoreB,
-      o.winner, o.notes || '', o.createdAt, o.updatedAt, o.updatedBy || '', !!o.deleted];
+      o.winner || '', o.notes || '', o.createdAt, o.updatedAt, o.updatedBy || '', !!o.deleted, o.status === 'ongoing' ? 'ongoing' : 'done', days];
   }
   if (kind === 'game') return [o.id, o.name, o.rule, o.rulesUrl || '', o.notes || '', o.createdAt, o.updatedAt, !!o.deleted];
   return [o.key, o.name, o.color, o.updatedAt];
@@ -165,7 +171,7 @@ function importOld_() {
     if (g.rule === 'win' && flags) hasPts = false;
     const winner = hasPts ? winnerFromPoints_(g.rule, a, b) : (a > b ? 'A' : 'B');
     const key = dateKey_(r[1], tz);
-    return ['m-' + r[0], keyToDate_(key), g.id, String(r[4]).trim(), hasPts ? a : '', hasPts ? b : '', winner, '', now, now, 'import', false];
+    return ['m-' + r[0], keyToDate_(key), g.id, String(r[4]).trim(), hasPts ? a : '', hasPts ? b : '', winner, '', now, now, 'import', false, 'done', key];
   });
   writeTable_(SHEETS.games, games);
   writeTable_(SHEETS.matches, matches);
@@ -193,6 +199,20 @@ function ensureSheet_(def) {
   // technical columns as plain text, so Sheets never turns them into dates or numbers
   def.text.forEach(function (c) { sh.getRange(2, def.cols.indexOf(c) + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@'); });
   return sh;
+}
+
+/** Makes sure every tab has all the current columns (new columns are added at the end). */
+function ensureHeaders_() {
+  const ss = SpreadsheetApp.getActive();
+  Object.keys(SHEETS).forEach(function (k) {
+    const def = SHEETS[k];
+    const sh = ss.getSheetByName(def.name);
+    if (!sh) return;
+    const have = sh.getRange(1, 1, 1, def.cols.length).getValues()[0].map(String);
+    if (have.join('|') === def.cols.join('|')) return;
+    sh.getRange(1, 1, 1, def.cols.length).setValues([def.cols]).setFontWeight('bold');
+    def.text.forEach(function (c) { sh.getRange(2, def.cols.indexOf(c) + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@'); });
+  });
 }
 
 function readTable_(def) {

@@ -155,6 +155,6 @@ export function openNewMatch(ctx: Ctx, gameId?: string) {
   const g = ctx.gameById(gameId ?? last?.gameId ?? ctx.games[0]?.id ?? '') ?? ctx.games[0];
   ctx.setUI({
     screen: 'match', toast: null,
-    matchForm: { gameId: g?.id ?? '', date: todayKey(), withPts: g?.rule === 'min', winner: '', a: 0, b: 0, back: ctx.ui.screen === 'game' ? 'games' : ctx.ui.screen }
+    matchForm: { gameId: g?.id ?? '', days: [todayKey()], ongoing: false, withPts: g?.rule === 'min', winner: '', a: 0, b: 0, back: ctx.ui.screen === 'game' ? 'games' : ctx.ui.screen }
   });
 }

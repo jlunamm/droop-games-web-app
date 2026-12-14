@@ -35,8 +35,13 @@ function clean(d: Partial<Dataset> | null | undefined): Dataset {
   return {
     players: Array.isArray(d?.players) ? d!.players : [],
     games: Array.isArray(d?.games) ? d!.games : [],
-    matches: Array.isArray(d?.matches) ? d!.matches : []
+    matches: Array.isArray(d?.matches) ? d!.matches.map(normalizeMatch) : []
   };
+}
+/** Older rows have no status/days: they are finished, single-day matches. */
+function normalizeMatch(m: Match): Match {
+  const days = Array.isArray(m.days) && m.days.length ? [...new Set(m.days)].sort() : [m.date];
+  return { ...m, status: m.status === 'ongoing' ? 'ongoing' : 'done', days, date: days[days.length - 1], winner: m.winner ?? '' };
 }
 const asList = (o: unknown): Op[] => (Array.isArray(o) ? o.filter((x) => x && typeof x === 'object' && 'kind' in x && 'row' in x) as Op[] : []);
 function rowId(op: Op): string { return op.kind === 'player' ? op.row.key : op.row.id; }
